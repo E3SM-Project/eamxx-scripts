@@ -8,7 +8,7 @@
 #   PPE_MODULES   space-separated modules      (default: "frameworks"; set to "" for none)
 #
 # Example:
-#   export PPE_VENV=/lus/flare/projects/E3SM_Dec/2026-2027-PPE/balsam_env
+#   export PPE_VENV=/lus/flare/projects/E3SM_Dec/2026-2027-PPE/el_env
 #   export PPE_MODULES="frameworks"
 #   source ppe_env.sh
 
@@ -26,4 +26,9 @@ if [ ! -f "$PPE_VENV/bin/activate" ]; then
 fi
 # shellcheck disable=SC1091
 source "$PPE_VENV/bin/activate"
-echo "ppe_env.sh: using $(command -v python3); ensemble_launcher: $(python3 -c "import ensemble_launcher" 2>/dev/null && echo importable || echo NOT FOUND)"
+if python3 -c "import ensemble_launcher" 2>/dev/null; then
+  el_status="importable"
+else
+  el_status="NOT FOUND"
+fi
+echo "ppe_env.sh: using $(command -v python3); ensemble_launcher: ${el_status}"

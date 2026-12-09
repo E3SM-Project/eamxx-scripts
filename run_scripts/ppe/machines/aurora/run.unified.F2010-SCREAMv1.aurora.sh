@@ -13,6 +13,9 @@
 #   RES=ne128 python create_ensembles.py --template ./run.ZM.082019.F2010-SCREAMv1.aurora.sh \
 #       --json ./append_nested_ne128_256_lhs.json --old-exe <ne128 control case>/build --start 0 --count 32
 
+# Required environment: CODE_ROOT=<path to your E3SM checkout>   (export it before running)
+# Optional environment: Q=<PBS queue>, MAIL_USER=<address for PBS mail>, WALLTIME=hh:mm:ss
+
 # create_ensembles.py runs "bash <template>", which ignores the shebang flags, so set them explicitly.
 set -fe
 
@@ -46,7 +49,7 @@ main() {
 	readonly COMPSET="2010_SCREAM%BETA_ELM%SPBC_CICE%PRES_DOCN%DOM_SROF_SGLC_SWAV_SIAC_SESP"
 	resolution_settings
 
-	readonly CODE_ROOT="/home/adonahue/Code/E3SM"
+	readonly CODE_ROOT="${CODE_ROOT:?Set CODE_ROOT to the path of your E3SM checkout (export it so child processes see it)}"
 	readonly PROJECT="E3SM_S2D"
 	githash_eamxx=`git --git-dir ${CODE_ROOT}/.git rev-parse HEAD`
 
@@ -82,7 +85,10 @@ main() {
 	readonly CASE_ARCHIVE_DIR=${CASE_ROOT}/archive
 	readonly CASE_SCRIPTS_DIR=${CASE_ROOT}/case_scripts
 	readonly CASE_RUN_DIR=${CASE_ROOT}/run
-	readonly Q="${Q:-regular}"
+	# Optional PBS queue, used by BOTH create_newcase and case.submit. Unset -> machine default.
+	readonly Q="${Q:-}"
+	# Optional e-mail address for PBS notifications (case.submit -M). Unset -> no -M.
+	readonly MAIL_USER="${MAIL_USER:-}"
 	readonly WALLTIME="${WALLTIME:-${DEFAULT_WALLTIME}}"
 	readonly STOP_OPTION="nmonths"
 	readonly STOP_N="13"
@@ -185,14 +191,14 @@ create_newcase() {
     if [ ! -z "${CASE_GROUP}" ]; then
       args="${args} --case-group ${CASE_GROUP}"
     fi
-    if [ ! -z "${QUEUE}" ]; then
-      args="${args} --queue ${QUEUE}"
+    if [ -n "${Q}" ]; then
+      args="${args} --queue ${Q}"
     fi
 	# run create_newcase
     if ! ${CODE_ROOT}/cime/scripts/create_newcase ${args}; then
       echo $'\nNote: if create_newcase failed because sub-directory already exists:'
       echo $'  * delete old case_script sub-directory'
-      echo $'  * or set do_newcase=false\n'
+      echo $'  * or set do_create_newcase=false\n'
       exit 35
     fi
 }
@@ -536,7 +542,10 @@ case_submit() {
     echo $'\n----- Starting case_submit -----\n'
     pushd ${CASE_SCRIPTS_DIR}
     # Run CIME case.submit
-    ./case.submit -a="-l walltime=${WALLTIME} -q ${Q} -M donahue5@llnl.gov"
+    local submit_args="-l walltime=${WALLTIME}"
+    if [ -n "${Q}" ]; then submit_args="${submit_args} -q ${Q}"; fi
+    if [ -n "${MAIL_USER}" ]; then submit_args="${submit_args} -M ${MAIL_USER}"; fi
+    ./case.submit -a="${submit_args}"
     popd
 }
 #-----------------------------------------------------

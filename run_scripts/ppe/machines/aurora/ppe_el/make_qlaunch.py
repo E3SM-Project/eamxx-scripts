@@ -6,12 +6,17 @@
 """
 import argparse
 import os
+import re
+import shlex
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ppeconf
+
+# #PBS directive lines cannot be shell-quoted, so only allow plain tokens there.
+_SAFE_PBS_TOKEN = re.compile(r"^[A-Za-z0-9_.:@+,-]+$")
 
 TEMPLATE = """#!/bin/bash
 #PBS -r n
@@ -23,7 +28,7 @@ TEMPLATE = """#!/bin/bash
 #PBS -A {project}
 #PBS -q {queue}
 
-cd {work_dir}
+cd {work_dir} || exit 1
 {env_block}
 export OMP_NUM_THREADS={threads}
 
@@ -34,11 +39,19 @@ echo "EnsembleLauncher done at $(date)"
 """
 
 
+def pbs_token(name, value):
+    value = str(value)
+    if not _SAFE_PBS_TOKEN.match(value):
+        sys.exit(f"batch.{name} = {value!r} has characters that are not allowed in a #PBS line")
+    return value
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-c", "--config", default=os.path.join(HERE, "ppe_config.yaml"))
     ap.add_argument("-o", "--output", help="default: <work_dir>/qsubmit/qlaunch_el.sh")
-    ap.add_argument("--members", help="override member list passed to ppe_el.py (e.g. 0,3,5-8)")
+    ap.add_argument("--members", type=ppeconf.members_arg,
+                    help="override member list passed to ppe_el.py (e.g. 0,3,5-8)")
     ap.add_argument("--nodes", type=int, help="override the node count")
     ap.add_argument("--submit", action="store_true", help="run qsub on the generated script")
     args = ap.parse_args()
@@ -48,27 +61,34 @@ def main():
 
     nodes = args.nodes
     if not nodes:
-        ids = ppeconf.parse_members(args.members) if args.members else cfg["member_ids"]
+        ids = args.members or cfg["member_ids"]
         nodes = b["nodes"] if (not args.members and b.get("nodes")) else r["nodes_per_member"] * len(ids)
 
-    lines = [f"module load {m}" for m in e.get("modules") or []]
+    q = shlex.quote
+    lines = [f"module load {q(m)}" for m in e.get("modules") or []]
     if e.get("env_script"):
-        lines.append(f"source {e['env_script']}")
+        lines.append(f"source {q(e['env_script'])}")
     venv = e.get("venv") or ""
     if venv.startswith("$"):
         sys.exit(f"env.venv = {venv} but that variable is not set in your shell")
     if venv:
-        lines.append(f"source {venv}/bin/activate")     # last, so the venv's python wins
+        lines.append(f"source {q(os.path.join(venv, 'bin', 'activate'))}")  # last, so the venv's python wins
     env_block = "\n".join(lines)
+
+    members = ""
+    if args.members:
+        members = " --members " + q(",".join(str(n) for n in args.members))
 
     wall = int(b["wall_min"])
     text = TEMPLATE.format(
-        nodes=nodes,
+        nodes=int(nodes),
         walltime=f"{wall // 60:02d}:{wall % 60:02d}:00",
-        filesystems=b["filesystems"], project=b["project"], queue=b["queue"],
-        work_dir=cfg["work_dir"], env_block=env_block, threads=r["threads_per_rank"],
-        ppe_el=os.path.join(HERE, "ppe_el.py"), config=os.path.abspath(args.config),
-        members=f" --members {args.members}" if args.members else "",
+        filesystems=pbs_token("filesystems", b["filesystems"]),
+        project=pbs_token("project", b["project"]),
+        queue=pbs_token("queue", b["queue"]),
+        work_dir=q(cfg["work_dir"]), env_block=env_block, threads=int(r["threads_per_rank"]),
+        ppe_el=q(os.path.join(HERE, "ppe_el.py")), config=q(os.path.abspath(args.config)),
+        members=members,
     )
 
     out = os.path.abspath(args.output or os.path.join(cfg["work_dir"], "qsubmit", "qlaunch_el.sh"))

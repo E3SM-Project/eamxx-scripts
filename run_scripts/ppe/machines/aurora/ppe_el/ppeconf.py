@@ -1,4 +1,5 @@
 """Shared config loader for the PPE Ensemble Launcher scripts."""
+import argparse
 import os
 import sys
 
@@ -55,13 +56,37 @@ def task_id(cfg, n):
 
 
 def parse_members(text):
-    """'0,3,5-8' -> [0, 3, 5, 6, 7, 8]"""
+    """'0,3,5-8' -> [0, 3, 5, 6, 7, 8].
+
+    Raises ValueError with a readable message on malformed input (e.g. '1-3-5',
+    '5-2', 'abc', or an empty list).
+    """
     out = []
     for part in text.split(","):
         part = part.strip()
-        if "-" in part:
-            a, b = part.split("-")
-            out += list(range(int(a), int(b) + 1))
-        elif part:
-            out.append(int(part))
+        if not part:
+            continue
+        try:
+            if "-" in part:
+                a, b = part.split("-", 1)
+                lo, hi = int(a), int(b)
+            else:
+                lo = hi = int(part)
+        except ValueError:
+            raise ValueError(
+                f"bad member spec {part!r} in {text!r}; expected integers or ranges like 0,3,5-8"
+            ) from None
+        if lo > hi:
+            raise ValueError(f"bad range {part!r} in {text!r}: start is greater than end")
+        out.extend(range(lo, hi + 1))
+    if not out:
+        raise ValueError(f"no members found in {text!r}")
     return out
+
+
+def members_arg(text):
+    """argparse `type=` wrapper: turns bad input into a normal usage error, not a traceback."""
+    try:
+        return parse_members(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None

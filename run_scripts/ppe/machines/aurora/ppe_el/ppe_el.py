@@ -41,13 +41,13 @@ def make_tasks(cfg, ids):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-c", "--config", default="ppe_config.yaml")
-    ap.add_argument("--members", help="override members, e.g. 0,3,5-8")
+    ap.add_argument("--members", type=ppeconf.members_arg, help="override members, e.g. 0,3,5-8")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--skip-check", action="store_true", help="launch even if a run_dir is missing")
     args = ap.parse_args()
 
     cfg = ppeconf.load(args.config)
-    ids = ppeconf.parse_members(args.members) if args.members else cfg["member_ids"]
+    ids = args.members or cfg["member_ids"]
     r = cfg["resources"]
 
     missing = [n for n in ids if not os.path.isdir(ppeconf.run_dir(cfg, n))]
