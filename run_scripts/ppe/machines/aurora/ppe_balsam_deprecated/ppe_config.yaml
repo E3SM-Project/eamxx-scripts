@@ -1,0 +1,75 @@
+# ppe_config.yaml -- the ONLY file you should need to edit.
+# Used by: ppe.py (Balsam), make_job_template.py, launch_ppe.sh, flux_ppe.py.
+# ${VARS} are expanded from your environment (e.g. ${USER}, ${SCRATCH}).
+
+# ---------------------------------------------------------------- site / paths
+site: aurora-ppe.v3.dbg                 # Balsam site name (balsam site ls)
+site_path: /flare/E3SM_Dec/prod/ppe.v3/debug/balsam-site   # Balsam site dir (contains data/)
+
+# Directory that holds all member directories. For Balsam this is <site_path>/data;
+# Flux uses it as an absolute root.
+data_root: /flare/E3SM_Dec/prod/ppe.v3/debug/balsam-site/data
+
+exe: /flare/E3SM_Dec/prod/ppe.v3/debug/balsam-site/data/20260714kk5/exe.ne256pg2_ne256pg2.F2010-SCREAMv1/build/e3sm.exe
+
+# Member working dir, RELATIVE to data_root. Placeholders:
+#   {id}  member number (any format spec works: {id:03d})
+#   plus every key under `vars` below.
+workdir_pattern: "{batch}/{trial}/m{id:03d}.{grid}.{compset}/run"
+
+# Member case_scripts dir (where ./preview_namelists lives), ABSOLUTE path, same
+# placeholders as workdir_pattern. Used only by prep_members.py.
+case_scripts_pattern: "/flare/E3SM_Dec/prod/ppe.v3/debug/balsam-site/data/{batch}/{trial}/m{id:03d}.{grid}.{compset}/case_scripts"
+vars:
+  batch: 20260714kk5
+  trial: t2
+  grid: ne256pg2_ne256pg2
+  compset: F2010-SCREAMv1
+
+# Which members to create. Use either start/count or an explicit list.
+members:
+  start: 1
+  count: 4
+  # list: [1, 2, 3, 4]
+
+tag: ppe.v3.try8.m4                     # Balsam tag; launcher only runs jobs with this tag
+
+# ------------------------------------------------------- per-member resources
+resources:
+  nodes_per_member: 64
+  ranks_per_node: 12
+  threads_per_rank: 8
+  gpus_per_rank: 1                      # one rank per GPU tile on Aurora
+  # Aurora binding lists, one entry per rank on a node (12 entries each).
+  cpu_bind: "list:1-8:9-16:17-24:25-32:33-40:41-48:53-60:61-68:69-76:77-84:85-92:93-100"
+  gpu_bind: "list:0.0:0.1:1.0:1.1:2.0:2.1:3.0:3.1:4.0:4.1:5.0:5.1"
+  mem_bind: "list:0:0:0:0:0:0:1:1:1:1:1:1"
+
+# ------------------------------------------------------------ batch allocation
+batch:
+  nodes: null                           # null -> nodes_per_member * number of members
+  wall_min: 720
+  queue: prod
+  project: E3SM_Dec
+  mode: mpi                             # balsam launcher job mode
+  filesystems: home:flare               # PBS -l filesystems=
+  proxy: http://proxy.alcf.anl.gov:3128 # set to "" on machines without a proxy
+
+# ----------------------------------------------------- job-template.sh settings
+job_template:
+  # Sourced after `cd $BALSAM_SITE_PATH` (relative to site_path, or absolute).
+  env_script: data/20260714kk5/exe.ne256pg2_ne256pg2.F2010-SCREAMv1/case_scripts/.env_mach_specific.sh
+  env_log: data/20260714kk5/t2/env.out  # where `module list` + `env` are saved
+  # Optional: activate a Python venv inside the PBS job, after the E3SM environment.
+  # Leave empty ("") unless the Balsam launcher can't find `balsam` on the compute nodes.
+  # ${VARS} are expanded from your shell when make_job_template.py runs.
+  venv: ""                              # e.g. ${PPE_VENV}
+
+# ------------------------------------------------------------------ Flux (LLNL)
+flux:
+  bank: null                            # flux --bank
+  queue: null                           # e.g. pbatch
+  gpus_per_task: 1
+  cores_per_task: 8
+  exe: null                             # null -> use `exe` above; set if the LLNL build differs
+  data_root: null                       # null -> use `data_root` above

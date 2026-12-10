@@ -1,0 +1,65 @@
+# ppe_config.yaml -- the ONLY file you should need to edit.
+# Used by: ppe_el.py (Ensemble Launcher), make_qlaunch.py (PBS script), prep_members.py.
+# ${VARS} are expanded from your shell (e.g. ${PPE_VENV}, ${USER}).
+
+# ------------------------------------------------------------------ paths
+# Where the PBS job runs, and where EL writes its logs and the generated qsub script.
+work_dir: /lus/flare/projects/E3SM_Dec/2026-2027-PPE/el-run
+
+# e3sm.exe from your control case build (every member reuses it, like --old-exe).
+exe: /lus/flare/projects/E3SM_Dec/2026-2027-PPE/ne32_ppe_v4_config_new_workflow_unified/PPEensemble_1node.ne32pg2_ne32pg2.master/build/e3sm.exe
+
+# ABSOLUTE member paths. Placeholders: {id} (member number; format specs OK, {id:03d})
+# plus every key under `vars`. EL runs each member directly in its run_dir, so there is
+# no site directory and no symlink to set up.
+member_root: /lus/flare/projects/E3SM_Dec/2026-2027-PPE/ne32_ppe_v4_config_new_workflow_unified_ens
+vars:
+  case_prefix: PPEensemble_1node.ne32pg2_ne32pg2.master
+run_dir_pattern: "{member_root}/{case_prefix}.m{id:03d}/run"
+case_scripts_pattern: "{member_root}/{case_prefix}.m{id:03d}/case_scripts"   # prep_members.py only
+task_id_pattern: "m{id:03d}"
+
+# Which members to run: start/count, or an explicit list (the list wins if both are set).
+members:
+  start: 0
+  count: 32
+  # list: [9, 10, 12, 17]
+
+tag: ne32_v4_master_run1                # label attached to every EL task
+
+# ------------------------------------------------------- per-member resources
+resources:
+  nodes_per_member: 1
+  ranks_per_node: 12                    # = NTASKS / nodes  (xmlquery NTASKS)
+  threads_per_rank: 1                   # = NTHRDS          (xmlquery NTHRDS)
+  # Aurora binding lists, one entry per rank on a node (12 entries each).
+  cpu_bind: "list:1-8:9-16:17-24:25-32:33-40:41-48:53-60:61-68:69-76:77-84:85-92:93-100"
+  gpu_bind: "list:0.0:0.1:1.0:1.1:2.0:2.1:3.0:3.1:4.0:4.1:5.0:5.1"
+  mem_bind: "list:0:0:0:0:0:0:1:1:1:1:1:1"
+
+# ------------------------------------------------------- Ensemble Launcher
+launcher:
+  system_name: aurora-e3sm
+  mpi_flavor: mpich
+  mpi_launcher: mpiexec
+  log_dir: null                         # null -> <work_dir>/log/el
+  worker_logs: true
+  master_logs: true
+  stdout_file: e3sm-el.log              # written inside each member's run_dir
+
+# ------------------------------------------------------------ PBS allocation
+batch:
+  nodes: null                           # null -> nodes_per_member * number of members
+  wall_min: 720
+  queue: prod
+  project: E3SM_Dec                     # CONFIRM: E3SM_Dec or E3SM_S2D
+  filesystems: home:flare
+
+# ------------------------------------------------------ environment in the PBS job
+env:
+  modules: [frameworks]                 # loaded first; [] for none
+  venv: ${PPE_VENV}                     # venv holding ensemble_launcher; "" to skip
+  # Optional: source a case's CIME environment before launching ("" to skip).
+  # Your colleague's script does not do this; leave empty to match it.
+  env_script: ""
+  # e.g. /lus/flare/.../PPEensemble_1node.ne32pg2_ne32pg2.master.m000/case_scripts/.env_mach_specific.sh
