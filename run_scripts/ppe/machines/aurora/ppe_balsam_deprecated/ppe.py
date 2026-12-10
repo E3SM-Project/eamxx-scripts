@@ -60,7 +60,6 @@ def main():
             "exe": {"required": True},
             "gpu_bind": {"required": True},
             "mem_bind": {"required": True},
-            "member_id": {"required": False, "default": ""},
         }
 
     RunMember.sync()
@@ -71,7 +70,6 @@ def main():
             app_id="RunMember",
             workdir=ppeconf.workdir(cfg, n),
             parameters={
-                "member_id": str(n),
                 "exe": cfg["exe"],
                 "gpu_bind": r["gpu_bind"],
                 "mem_bind": r["mem_bind"],

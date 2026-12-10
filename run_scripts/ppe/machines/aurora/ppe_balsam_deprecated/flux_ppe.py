@@ -41,7 +41,7 @@ def main():
         lines.append(f"#flux: -q {fx['queue']}")
     if fx.get("bank"):
         lines.append(f"#flux: --bank={fx['bank']}")
-    lines += ["", "set -x", ""]
+    lines += ["", "set -ex", ""]
 
     for n in cfg["member_ids"]:
         wd = os.path.join(root, ppeconf.workdir(cfg, n))
