@@ -35,47 +35,50 @@ class Parameter:
 
 
 PARAMETERS = [
+#    # num_cin=0 makes CAPE zero everywhere (ZM off) and writes out of bounds in the CAPE code, so start at 1
+#    Parameter("zm::num_cin",         1,      10,     "linear", kind="int", default=1),
     # SHOC
-    Parameter("shoc::thl2tune",        0.1,    10.0,  "linear", default=1.0,   legacy_env="SHOC_THL2TUNE"),
     Parameter("shoc::qw2tune",         0.1,    10.0,  "linear", default=1.0,   legacy_env="SHOC_QW2TUNE"),
     Parameter("shoc::length_fac",      0.1,    1.15,  "linear", default=0.5,   legacy_env="SHOC_LENGTH_FAC"),
-    Parameter("shoc::c_diag_3rd_mom",  0.01,   10.0,  "log",    default=7.0,   legacy_env="SHOC_C_DIAG_3RD_MOM"),
     Parameter("shoc::coeff_kh",        0.01,   0.2,   "log",    default=0.1,   legacy_env="SHOC_COEFF_KH"),
     Parameter("shoc::coeff_km",        0.03,   0.2,   "log",    default=0.1,   legacy_env="SHOC_COEFF_KM"),
     Parameter("shoc::lambda_low",      0.0001, 0.1,   "linear", default=0.001, legacy_env="SHOC_LAMBDA_LOW"),
     Parameter("shoc::lambda_high",     0.0001, 0.1,   "linear", default=0.08,  legacy_env="SHOC_LAMBDA_HIGH"),
+#    Parameter("shoc::thl2tune",        0.1,    10.0,  "linear", default=1.0,   legacy_env="SHOC_THL2TUNE"),
+#    Parameter("shoc::c_diag_3rd_mom",  0.01,   10.0,  "log",    default=7.0,   legacy_env="SHOC_C_DIAG_3RD_MOM"),
     # P3
     Parameter("p3::spa_ccn_to_nc_factor",                 100.0,  4000.0, "linear", default=2000.0,  legacy_env="P3_SPA_CCN_TO_NC_FACTOR"),
     Parameter("p3::cldliq_to_ice_collection_factor",      0.1,    1.0,    "linear", default=0.5,     legacy_env="P3_CLDLIQ_TO_ICE_COLLECTION_FACTOR"),
-    Parameter("p3::rain_to_ice_collection_factor",        0.1,    1.0,    "linear", default=1.0,     legacy_env="P3_RAIN_TO_ICE_COLLECTION_FACTOR"),
     Parameter("p3::accretion_prefactor",                  0.01,   100.0,  "log",    default=67.0,    legacy_env="P3_ACCRETION_PREFACTOR"),
-    Parameter("p3::deposition_nucleation_exponent",       0.2,    0.304,  "linear", default=0.304,   legacy_env="P3_DEPOSITION_NUCLEATION_EXPONENT"),
     Parameter("p3::max_total_ni",                         5.0e5,  1.8e6,  "log",    default=740.0e3, legacy_env="P3_MAX_TOTAL_NI"),
     Parameter("p3::ice_sedimentation_factor",             0.7,    2.0,    "linear", default=1.0,     legacy_env="P3_ICE_SEDIMENTATION_FACTOR"),
-    Parameter("p3::rain_selfcollection_breakup_diameter", 0.0,    500e-6, "linear", default=0.00028, legacy_env="P3_RAIN_SELFCOLLECTION_BREAKUP_DIAMETER"),
     Parameter("p3::autoconversion_prefactor",             10.0,   20000.0,"log",    default=1350.0,  legacy_env="P3_AUTOCONVERSION_PREFACTOR"),
     Parameter("p3::autoconversion_qc_exponent",           2.0,    4.0,    "linear", default=2.47,    legacy_env="P3_AUTOCONVERSION_QC_EXPONENT"),
-    Parameter("p3::autoconversion_radius",                25e-6,  50e-6,  "linear", default=25.0e-6, legacy_env="P3_AUTOCONVERSION_RADIUS"),
+#    Parameter("p3::rain_to_ice_collection_factor",        0.1,    1.0,    "linear", default=1.0,     legacy_env="P3_RAIN_TO_ICE_COLLECTION_FACTOR"),
+#    Parameter("p3::deposition_nucleation_exponent",       0.2,    0.304,  "linear", default=0.304,   legacy_env="P3_DEPOSITION_NUCLEATION_EXPONENT"),
+#    Parameter("p3::rain_selfcollection_breakup_diameter", 0.0,    500e-6, "linear", default=0.00028, legacy_env="P3_RAIN_SELFCOLLECTION_BREAKUP_DIAMETER"),
+#    Parameter("p3::autoconversion_radius",                25e-6,  50e-6,  "linear", default=25.0e-6, legacy_env="P3_AUTOCONVERSION_RADIUS"),
     # ZM
     Parameter("zm::tau",             1800.0, 7200.0, "linear", default=3600.0),
-    Parameter("zm::alfa",            0.05,   0.30,   "linear", default=0.14),
-    Parameter("zm::ke",              0.5e-6, 4.0e-6, "log",    default=2.5e-6),
-    Parameter("zm::tpert_fac",       0.5,    3.0,    "linear", default=2.0),
-    Parameter("zm::tiedke_add",      0.0,    3.0,    "linear", default=0.8),
-    Parameter("zm::c0_lnd",          0.0005, 0.005,  "log",    default=0.002),
-    Parameter("zm::c0_ocn",          0.0005, 0.005,  "log",    default=0.002),
-    Parameter("zm::cape_threshold",  0.0,    500.0,  "linear", default=0.0),
-    Parameter("zm::dcape_threshold", 0.0,    0.1,    "linear", default=0.0),
-    Parameter("zm::mcsp_t_coeff",    0.05,   0.5,    "linear", default=0.3),
-    Parameter("zm::mcsp_q_coeff",    0.0,    0.5,    "linear", default=0.0),
-    # num_cin=0 makes CAPE zero everywhere (ZM off) and writes out of bounds in the CAPE code, so start at 1
-    Parameter("zm::num_cin",         1,      10,     "linear", kind="int", default=1),
+    Parameter("zm::alfa",            0.05,   0.40,   "linear", default=0.14),
+    Parameter("zm::ke",              0.5e-6, 6.0e-6, "log",    default=2.5e-6),
+    Parameter("zm::c0_lnd",          0.0001, 0.005,  "log",    default=0.002),
+    Parameter("zm::c0_ocn",          0.0001, 0.005,  "log",    default=0.002),
+    Parameter("zm::mcsp_t_coeff",    0.0,    0.8,    "linear", default=0.3),
+    Parameter("zm::mcsp_q_coeff",    0.0,    0.8,    "linear", default=0.0),
+    Parameter("zm::mcsp_mom_coeff",  -0.1,   0.0,    "linear", default=0),
+    Parameter("zm::frac_turb_entr",  0.0,    1e-4,   "linear", default=0),
+    Parameter("zm::frac_turb_detr",  0.0,    1e-4,   "linear", default=0),
+#    Parameter("zm::tpert_fac",       0.5,    3.0,    "linear", default=2.0),
+#    Parameter("zm::tiedke_add",      0.0,    3.0,    "linear", default=0.8),
+#    Parameter("zm::cape_threshold",  0.0,    500.0,  "linear", default=0.0),
+#    Parameter("zm::dcape_threshold", 0.0,    0.1,    "linear", default=0.0),
 ]
 
 BY_KEY = {p.key: p for p in PARAMETERS}
 SCHEMES = sorted({p.scheme for p in PARAMETERS})
 
-# Column order of the original list-of-19 JSON files (no parameter names in the file)
+# Column order of the original list-of-N JSON files (no parameter names in the file)
 LEGACY_KEYS = [p.key for p in PARAMETERS if p.legacy_env]
 
 
@@ -102,11 +105,12 @@ def _check_registry():
         assert p.minimum < p.maximum, p.key
         assert p.scale in ("linear", "log"), p.key
         assert p.kind in ("real", "int"), p.key
+        print(f"{p.key}")
         if p.scale == "log":
             assert p.minimum > 0, f"{p.key}: log scale needs minimum > 0"
         if p.kind == "int":
             assert p.scale == "linear" and float(p.minimum).is_integer() and float(p.maximum).is_integer(), p.key
-    assert len(LEGACY_KEYS) == 19
+    assert len(LEGACY_KEYS) == 13, len(LEGACY_KEYS)
 
 
 _check_registry()

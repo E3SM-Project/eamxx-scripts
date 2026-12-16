@@ -73,6 +73,12 @@ def main():
         sys.exit(f"env.venv = {venv} but that variable is not set in your shell")
     if venv:
         lines.append(f"source {q(os.path.join(venv, 'bin', 'activate'))}")  # last, so the venv's python wins
+    # Extra environment variables, e.g. ZE_FLAT_DEVICE_HIERARCHY=COMPOSITE (needed for tile-style
+    # --gpu-bind lists such as 0.0:0.1). Exported last so they override anything sourced above.
+    for k, v in (e.get("exports") or {}).items():
+        if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", str(k)):
+            sys.exit(f"env.exports: {k!r} is not a valid variable name")
+        lines.append(f"export {k}={q(str(v))}")
     env_block = "\n".join(lines)
 
     members = ""

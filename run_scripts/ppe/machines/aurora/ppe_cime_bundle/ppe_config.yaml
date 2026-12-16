@@ -1,0 +1,33 @@
+# ppe_config.yaml for make_bundle.py -- runs members through CIME (case.submit --no-batch).
+# ${VARS} are expanded from your shell. (An existing ppe_config.yaml from the EL version also works;
+# the extra sections are simply ignored.)
+
+# Where the PBS job starts, and where per-member output of each bundle run goes.
+work_dir: /lus/flare/projects/E3SM_Dec/2026-2027-PPE/el-run
+
+# Members were already created by create_ensembles_unified.py. Placeholders: {id} (format specs OK,
+# e.g. {id:03d}) plus every key under `vars` and {member_root}.
+member_root: /lus/flare/projects/E3SM_Dec/2026-2027-PPE/ne32_ppe_v4_config_new_workflow_unified_ens
+vars:
+  case_prefix: PPEensemble_1node.ne32pg2_ne32pg2.master
+case_scripts_pattern: "{member_root}/{case_prefix}.m{id:03d}/case_scripts"
+task_id_pattern: "m{id:03d}"
+
+# Which members to run: start/count, or an explicit list (the list wins if both are set).
+members:
+  start: 0
+  count: 32
+  # list: [9, 10, 12, 17]
+
+resources:
+  nodes_per_member: 1          # must match the case's node count (xmlquery NTASKS / tasks per node)
+
+batch:
+  nodes: null                  # null -> nodes_per_member * number of members (all at once)
+  wall_min: 720
+  queue: prod
+  project: E3SM_Dec            # CONFIRM: E3SM_Dec or E3SM_S2D
+  filesystems: home:flare
+
+# bundle:
+#   log_dir: /some/dir         # default: <work_dir>/bundle_logs
