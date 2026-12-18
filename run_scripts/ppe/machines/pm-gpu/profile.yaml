@@ -1,0 +1,10 @@
+machine: pm-gpu
+scheduler: slurm
+compiler: gnugpu
+ranks_per_node: 4
+threads: {ATM: 1, LND: 16, ICE: 16, OCN: 1, ROF: 1, CPL: 1, GLC: 1, WAV: 1}
+batch: {constraint: gpu, gpus_per_node: 4}
+resolutions:
+  ne32: {pe_layout: 4x1, walltime: "06:00:00"}
+  ne128: {pe_layout: 64x1, walltime: "30:00:00"}
+  ne256: {pe_layout: 256x1, walltime: "30:00:00"}

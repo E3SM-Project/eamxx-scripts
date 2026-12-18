@@ -1,0 +1,75 @@
+# Set CODE_ROOT, PPE_PROJECT, PPE_WORK_ROOT, PPE_CASE_ROOT and E3SM_INPUTDATA,
+# or replace the ${...} entries with your own paths/account.
+schema_version: 1
+experiment:
+  name: example_ppe
+  compset: F2010-SCREAMv1  # choose a compset supported by your source checkout
+machine:
+  name: pm-gpu
+  project: ${PPE_PROJECT}
+  environment: {modules: [], exports: {}}
+paths:
+  code_root: ${CODE_ROOT}
+  work_root: ${PPE_WORK_ROOT}
+  case_root: ${PPE_CASE_ROOT}
+  input_data_root: ${E3SM_INPUTDATA}
+simulation:
+  vertical_grid: L128v4
+  start_type: initial
+  start_date: "2019-08-01"
+  stop: {option: nmonths, count: 13}
+  restart: {option: nmonths, count: 3}
+  history: {option: nmonths, count: 1}
+  resubmit: 0
+  short_term_archiving: false
+  atmosphere:
+    physics::atm_procs_list: "zm,mac_aero_mic,spc,rrtmgp"
+    set_cld_frac_r_to_one: true
+    physics::zm::mcsp_use_full_shear: false
+  inputs:
+    vertical_coordinates: ${E3SM_INPUTDATA}/atm/scream/init/vertical_coordinates_L128v4_c20260820.nc
+    spa_data: ${E3SM_INPUTDATA}/atm/scream/init/spa_from_v3LRamip_CMIP6_2010_clim_ne30pg2_c20260928.nc
+    sst_data: ${E3SM_INPUTDATA}/atm/cam/sst/sst_ostia_ukmo-l4_ghrsst_3600x7200_20190731_20210309_c20240506.nc
+    sst_grid: ${E3SM_INPUTDATA}/ocn/docn7/domain.ocn.3600x7200.230522.nc
+    sst_year_align: 2019
+    sst_year_start: 2019
+    sst_year_end: 2021
+  output:
+    # These presets use expression-based diagnostics. Adapt them for your checkout.
+    yaml_files: [./outputs/monthly.yaml, ./outputs/three_hourly.yaml, ./outputs/instant.yaml]
+  land_namelist:
+    hist_dov2xy: [true, true]
+    hist_fincl2: [H2OSNO, SOILWATER_10CM, TG]
+    hist_mfilt: [1, 120]
+    hist_nhtfrq: [0, -24]
+    hist_avgflag_pertape: [A, A]
+resolutions:
+  ne32:
+    size: 1024
+    inputs:
+      initial_conditions: ${E3SM_INPUTDATA}/atm/scream/HICCUP/HICCUP.atm_era5.2019-08-01.ne32np4.L128v4.20261006.nc
+      spc_remap: ${E3SM_INPUTDATA}/atm/scream/maps/map_ne30pg2_to_ne32pg2_traave.20251124.nc
+      output_remap: null
+  # To add ne128/ne256, copy the entries in resolutions.yaml into this mapping.
+design:
+  enabled: true
+  seed: 42
+  parameters: [zm::tau, zm::alfa, shoc::coeff_kh]
+  ranges:
+    zm::tau: {minimum: 1800, maximum: 7200, scale: linear}
+control: {enabled: true, build: true, debug_compile: false}
+members:
+  enabled: true
+  workers: 4
+  selection:
+    ne32: {start: 0, count: 32}
+submission:
+  enabled: true
+  submit: false # generate scripts only; true submits, then returns without monitoring
+  control: true
+  members: true
+  mode: bundle
+  queue: regular
+  walltime: "06:00:00"
+  bundle: {members_per_job: 16, concurrent_members: 8}
+execution: {existing_cases: resume}

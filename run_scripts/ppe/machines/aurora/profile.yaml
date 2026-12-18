@@ -1,0 +1,10 @@
+machine: aurora
+scheduler: pbs
+compiler: intelgpu
+ranks_per_node: 12
+threads: {ATM: 1, LND: 1, ICE: 1, OCN: 1, ROF: 1, CPL: 1, GLC: 1, WAV: 1}
+batch: {filesystems: "home:flare"}
+resolutions:
+  ne32: {pe_layout: 12x1, walltime: "06:00:00"}
+  ne128: {pe_layout: 60x1, walltime: "30:00:00"}
+  ne256: {pe_layout: 240x1, walltime: "30:00:00"}

@@ -1,3 +1,106 @@
+# PPE from one YAML control file
+
+Use `run_ppe.py` to generate a nested design, prepare controls and members, and optionally submit jobs on **pm-gpu (Slurm)** or **Aurora (PBS)**. Each stage is independently selectable. Scientific settings, including the compset, come from your control file; machine profiles contain only compiler, threading, PE, and scheduler defaults.
+
+```bash
+python3 -m pip install -r requirements.txt
+python3 run_ppe.py --config examples/design_only.yaml --dry-run
+python3 run_ppe.py --config examples/design_only.yaml
+```
+
+Python 3.9 or newer is required. The design-only example needs no E3SM checkout, inputs, allocation, or scheduler. It writes its output into `design_demo/` relative to this directory. Inspect the full configuration examples in `examples/pm-gpu.yaml` and `examples/aurora.yaml`, supply your paths and project, and select the stages and member ranges you want. The examples use environment variables for paths; you can replace them with literal paths. Relative paths are resolved against the control file. Unset variables, duplicate YAML fields, and unknown settings are errors.
+
+```bash
+python3 run_ppe.py --config /path/to/my_ppe.yaml --dry-run
+python3 run_ppe.py --config /path/to/my_ppe.yaml
+```
+
+The same workflow is callable from Python:
+
+```python
+from ppe_workflow import run_ppe
+result = run_ppe("/path/to/my_ppe.yaml")
+# result["success"], result["members"], result["submissions"]
+```
+
+Validation errors raise exceptions before case preparation. Preparation/submission failures are returned in the result, with `success: false`; the CLI exits nonzero. `--dry-run` validates prerequisites and reports the plan without writing files or calling the scheduler. It checks actual input/build/case prerequisites, so full-workflow dry runs require valid setup paths.
+
+## Select parameters and ensemble sizes
+
+```yaml
+design:
+  enabled: true
+  seed: 42
+  parameters: [zm::tau, zm::alfa, shoc::coeff_kh]
+  ranges:
+    zm::tau: {minimum: 1800, maximum: 7200, scale: linear}
+resolutions:
+  ne32: {size: 1024}
+  ne128: {size: 256}
+  ne256: {size: 128}
+```
+
+Select any nonempty subset of registered keys; `python3 ppe_parameters.py` lists their definitions. Omitted ranges/scales use the registry. YAML can override them for selected keys, and the effective definitions are used for generation and member validation. Integer parameters keep their registered kind and require integral bounds with linear sampling. Register new parameter keys in `ppe_parameters.py` before selecting them. Unselected/excluded parameters use the common baseline settings and code defaults. Registry membership is checked locally; CIME also validates the sampled names against your checkout when preparing cases.
+
+Sizes must be positive integers. After sorting the distinct sizes, each larger size must be an integer multiple of the preceding size: 64/128/512 is valid; 100/250/1000 is rejected. A single resolution can have any positive size; equal-size resolutions share the same samples. Member IDs refer to the same row at every resolution.
+
+New designs are **named JSON only**, with `parameters` and `samples`. There is no fixed parameter count. To use existing named files, disable design generation and specify `design.files: {ne32: /path/to/ne32.json, ...}`. Each file must have the configured number of rows and identical parameter order, and smaller designs must match the corresponding prefix of larger ones. Unnamed old JSON files belong to the archived workflow in `legacy/master/`.
+
+Strict LHS is checked in rank space. Integer parameters map ranks to discrete levels. `design.enforce_lambda_order: true` optionally swaps `shoc::lambda_low` and `shoc::lambda_high` when both are selected with identical ranges; this preserves nested rows but can alter their marginal stratification. It defaults to false.
+
+## Prepare cases and choose whether to submit
+
+The control is prepared and built separately from submission. Members reuse the executable for their resolution; the control simulation need not be submitted or finish first.
+
+```yaml
+control: {enabled: true, build: true, debug_compile: false}
+members:
+  enabled: true
+  workers: 4
+  selection:
+    ne32: {start: 0, count: 32}  # zero-based IDs; omitted selection means all rows
+    # ne128: {list: [0, 3, 7]}  # list OR start/count
+  exclusions: []
+submission:
+  enabled: true
+  submit: false                # prepare submission scripts without submitting
+  control: true
+  members: true
+  mode: bundle                 # or individual
+  queue: regular               # choose a suitable queue for your machine
+  walltime: "06:00:00"
+  bundle: {members_per_job: 16, concurrent_members: 8}
+execution: {existing_cases: resume}
+```
+
+`submission.enabled: false` skips submission-script generation entirely. `enabled: true, submit: false` prepares scripts in `<work_root>/<resolution>/qsubmit/`. Setting `submit: true` submits those jobs and records their IDs, then returns immediately. **The runner never monitors jobs.** Individual jobs use CIME's `case.submit`. Bundles use `sbatch`/`qsub` and run `case.submit --no-batch` within each allocation. Bundle walltime must cover all waves, including CIME overhead; it is the allocation limit, not a per-wave limit. `submission.per_resolution` can override queue, walltime, bundle settings, and mail for each resolution.
+
+To reuse a build, use `control.build: false` and `control.existing_builds: {ne32: /path/to/build, ...}`. Builds created here carry `PPE_BUILD.json`, which verifies source, compiler, compset, grid, vertical grid, resources, environment, build settings, and executable content. An older external build requires verifiable source provenance in its sibling `case_scripts/PPE_SOURCE.json` and matching CIME metadata; otherwise build a new control. Paths containing a resolution name alone do not establish compatibility.
+
+Submission-only runs disable `design`, `control`, and `members`, keep the original scientific configuration, and enable `submission`. They consume prepared cases and designs from the recorded paths. A change to scientific/build configuration requires a new case root. The workflow does not automatically delete existing cases.
+
+The example output YAMLs use expression-based diagnostics; choose files appropriate for your code checkout. For higher resolutions, `inputs.output_remap` is added to streams without an explicit remap setting. A stream with `horiz_remap_file: null` remains native. Supply all initial conditions, remapping, vertical coordinates, SPA, SST, and land inputs explicitly; profiles do not supply scientific datasets. `examples/resolutions.yaml` contains optional ne128/ne256 entries to copy into your control file.
+
+## Logs, resume, and machine support
+
+Cases use `<case_root>/<resolution>/<experiment>.<resolution>.control` and `.mNNN`, with `case_scripts/`, `build/`, `run/`, and `archive/` directories. Resolved configuration, effective ranges, source/build provenance, and sampled changes are saved with the cases. Logs and the last runner result are under `<work_root>`; member preparation logs are separated by resolution and member, and bundle logs include individual output and exit status. Use `workers` to bound creation concurrency on login nodes.
+
+`execution.existing_cases: resume` reuses matching completed preparation and retries matching incomplete cases. Without it, existing cases/designs are errors. A member failure is reported individually; other selected members still prepare, and the affected resolution's submissions are skipped. A runner lock prevents two processes from modifying the same work root concurrently. A case created outside this workflow or interrupted before its manifest was written requires explicit cleanup or a new case root.
+
+Submission journals prevent automatic duplicate submission. A submitted case cannot be silently regrouped into a new job. If submission is interrupted after recording intent, reconcile the journal with the scheduler before removing it. To intentionally rerun a submitted case, first confirm its job has ended, reconcile its journal and `PPE_CASE.json` submission record, and prepare the desired run/continuation state. Jobs submitted manually are outside these records.
+
+Machine environment setup is configured through `machine.environment.modules`, `venv`, and `exports`, and is applied to preparation and generated job scripts. Custom machine profiles can be selected with `machine.profile`; they use the same operational schema as `machines/pm-gpu/profile.yaml` and `machines/aurora/profile.yaml`, with a Slurm or PBS backend. PE layouts currently use `NRANKSx1`. The workflow checks CIME's node requirements against `nodes_per_member`.
+
+For bundles, CIME's MPI executable is wrapped while preserving its existing arguments: Slurm launches receive an explicit node list and exclusive steps; Aurora launches receive an explicit hostfile. Individual launches pass through normally. Unsupported launchers can use individual mode. Both backends have automated mocked tests; real pm-gpu and Aurora control/member and concurrent GPU bundle smoke tests are still required before production use.
+
+```bash
+python3 -m pytest -q tests
+```
+
+The implementation design is recorded in [PPE_WORKFLOW_PLAN.md](PPE_WORKFLOW_PLAN.md). Original committed scripts, designs, and instructions are preserved in [legacy/master/README.md](legacy/master/README.md). The older directory-level instructions below describe the pre-consolidation scripts and are retained for reference.
+
+---
+
 # Multiresolution PPE Workflow
 
 These scripts set up and launch nested multiresolution SCREAM PPEs on `pm-gpu`.

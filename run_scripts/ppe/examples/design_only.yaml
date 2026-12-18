@@ -1,0 +1,19 @@
+# Runs locally with no CIME checkout or scheduler. Paths are relative to this file.
+schema_version: 1
+experiment: {name: design_demo, compset: F2010-SCREAMv1}
+machine: {name: pm-gpu}
+paths: {work_root: ../design_demo}
+resolutions:
+  ne32: {size: 1024}
+  ne128: {size: 256}
+  ne256: {size: 128}
+design:
+  enabled: true
+  seed: 42
+  parameters: [zm::tau, zm::alfa, shoc::coeff_kh, zm::num_cin]
+  ranges:
+    zm::tau: {minimum: 1800, maximum: 7200, scale: linear}
+control: {enabled: false}
+members: {enabled: false}
+submission: {enabled: false}
+execution: {existing_cases: resume}

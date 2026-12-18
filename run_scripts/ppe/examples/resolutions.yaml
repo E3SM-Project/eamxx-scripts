@@ -1,0 +1,17 @@
+# Copy these entries into the control file's resolutions mapping.
+# Paths below are examples; all inputs must exist on the target machine.
+ne128:
+  size: 256
+  atm_ncpl: 96
+  inputs:
+    initial_conditions: ${E3SM_INPUTDATA}/atm/scream/HICCUP/HICCUP.atm_era5.2019-08-01.ne128np4.L128v4.20261006.nc
+    spc_remap: ${E3SM_INPUTDATA}/atm/scream/maps/map_ne30pg2_to_ne128pg2_traave.20251124.nc
+    output_remap: ${E3SM_INPUTDATA}/atm/scream/maps/map_ne128pg2_to_ne32pg2.nc
+    land_initial_conditions: ${E3SM_INPUTDATA}/lnd/clm2/initdata_map/ne128pg2.elm.r.2013-08-01-00000.64bit.nc
+ne256:
+  size: 128
+  inputs:
+    initial_conditions: ${E3SM_INPUTDATA}/atm/scream/HICCUP/HICCUP.atm_era5.2019-08-01.ne256np4.L128v4.20261006.nc
+    spc_remap: ${E3SM_INPUTDATA}/atm/scream/maps/map_ne30pg2_to_ne256pg2_20231201.nc
+    output_remap: ${E3SM_INPUTDATA}/atm/scream/maps/map_ne256pg2_to_ne32pg2.nc
+    land_initial_conditions: ${E3SM_INPUTDATA}/lnd/clm2/initdata/20240104.I2010CRUELM.ne256pg2.elm.r.2016-08-01-00000.nc

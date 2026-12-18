@@ -1,0 +1,16 @@
+averaging_type: average
+fields:
+  physics_pg2:
+    field_names:
+    - precip_total_surf_mass_flux
+    - U_at_850hPa := U.interp(p_mid=850, units='hPa')
+    - V_at_850hPa := V.interp(p_mid=850, units='hPa')
+    - LW_flux_up_at_model_top := LW_flux_up.isel(lev=0)
+max_snapshots_per_file: 8
+filename_prefix: 3ha_ne32pg2
+iotype: pnetcdf
+output_control:
+  frequency: 3
+  frequency_units: nhours
+restart:
+  force_new_file: false
