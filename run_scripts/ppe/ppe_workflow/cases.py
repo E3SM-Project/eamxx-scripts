@@ -47,7 +47,26 @@ def case_path(config, res, member=None):
 
 
 def control_build(config, res):
+    explicit = config.data['resolutions'][res].get('build_directory')
+    if explicit:
+        return Path(explicit)
     return Path(config.data['control']['existing_builds'].get(res, str(case_path(config, res) / 'build')))
+
+
+def external_build(config, res, member=None):
+    """An explicit directory takes precedence over building a control."""
+    if config.data['resolutions'][res].get('build_directory') or member is not None or not config.data['control']['build']:
+        return control_build(config, res)
+    return None
+
+
+def executable_digest(config, filename):
+    filename = Path(filename)
+    stat = filename.stat()
+    key = (str(filename), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    if key not in config.executable_digests:
+        config.executable_digests[key] = file_digest(filename)
+    return config.executable_digests[key]
 
 
 def output_payloads(config, res):
@@ -79,20 +98,38 @@ def output_payloads(config, res):
 
 def preparation_signature(config, res, source, changes, executable):
     cfg = config.data
-    return {'build': build_signature(config, res, source), 'simulation': cfg['simulation'],
+    signature = {'build': build_signature(config, res, source), 'simulation': cfg['simulation'],
             'resolution': {k: v for k, v in cfg['resolutions'][res].items() if k != 'member_ids'},
             'output_payloads': output_payloads(config, res), 'changes': changes,
             'executable': str(executable) if executable else None,
             'environment': cfg['machine']['environment'], 'project': cfg['machine']['project'],
             'input_data_root': cfg['paths'].get('input_data_root')}
+    if cfg['resolutions'][res].get('build_directory'):
+        signature['prebuilt_executable_digest'] = executable_digest(config, Path(executable) / 'e3sm.exe')
+    return signature
 
 
 def validate_executable(config, res, source, executable):
     executable = Path(executable)
-    if not os.access(executable / 'e3sm.exe', os.X_OK):
+    if not (executable / 'e3sm.exe').is_file() or not os.access(executable / 'e3sm.exe', os.X_OK):
         raise ValueError(f'{executable} must contain an executable e3sm.exe')
     manifest = executable / 'PPE_BUILD.json'
     expected = build_signature(config, res, source)
+    explicit = config.data['resolutions'][res].get('build_directory')
+    if explicit and executable.resolve() == Path(explicit):
+        # Explicit selection asserts compatibility, so ordinary CIME builds need
+        # no PPE provenance. Check any available platform metadata and checksum,
+        # while allowing reuse across runtime grids and PE layouts.
+        if manifest.exists():
+            data = read_json(manifest)
+            actual = data.get('signature', {})
+            for key in ('machine', 'compiler', 'vertical_grid', 'debug'):
+                if key in actual and actual[key] != expected[key]:
+                    raise ValueError(f'{executable}: prebuilt {key}={actual[key]!r}, expected {expected[key]!r}')
+            if data.get('executable_digest') and data['executable_digest'] != executable_digest(config, executable / 'e3sm.exe'):
+                raise ValueError(f'{executable}: executable changed since build provenance was recorded')
+        executable_digest(config, executable / 'e3sm.exe')
+        return
     exe_stat = (executable / 'e3sm.exe').stat()
     manifest_stat = manifest.stat() if manifest.exists() else None
     cache_key = (str(executable), digest(expected), exe_stat.st_size, exe_stat.st_mtime_ns,
@@ -162,7 +199,7 @@ def prepare(config, res, source, *, member=None, changes=None):
     scripts = root / 'case_scripts'
     r = cfg['resolutions'][res]
     sim = cfg['simulation']
-    external = control_build(config, res) if member is not None or not cfg['control']['build'] else None
+    external = external_build(config, res, member)
     signature = preparation_signature(config, res, source, changes, external)
     if check_existing(config, root, signature):
         validate_executable(config, res, source, external or root / 'build')

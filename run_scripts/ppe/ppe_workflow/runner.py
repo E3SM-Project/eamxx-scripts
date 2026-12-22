@@ -42,12 +42,15 @@ def case_requests(config, res, designs):
 def preflight(config, designs, source):
     cfg = config.data
     for res in cfg['resolutions']:
-        if cfg['control']['enabled'] and not cfg['control']['build']:
+        explicit = cfg['resolutions'][res].get('build_directory')
+        if cfg['control']['enabled'] and (explicit or not cfg['control']['build']):
             cases.validate_executable(config, res, source, cases.control_build(config, res))
-        if cfg['members']['enabled'] and not (cfg['control']['enabled'] and cfg['control']['build']):
+        if cfg['members']['enabled'] and (explicit or not (cfg['control']['enabled'] and cfg['control']['build'])):
             cases.validate_executable(config, res, source, cases.control_build(config, res))
         for member, changes, prepare in case_requests(config, res, designs):
-            external = cases.control_build(config, res) if member is not None or not cfg['control']['build'] else None
+            external = cases.external_build(config, res, member)
+            if explicit:
+                cases.validate_executable(config, res, source, external)
             signature = cases.preparation_signature(config, res, source, changes, external)
             root = cases.case_path(config, res, member)
             complete = cases.check_existing(config, root, signature, submission_only=not prepare)

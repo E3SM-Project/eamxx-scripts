@@ -201,6 +201,7 @@ class Config:
     parameters: list
     base: Path
     validated_builds: dict = field(default_factory=dict, repr=False)
+    executable_digests: dict = field(default_factory=dict, repr=False)
 
     def resolved(self):
         return {**self.data, 'effective_parameters': [asdict(p) for p in self.parameters]}
@@ -308,7 +309,11 @@ def load(config_path):
     for res, settings in resolutions.items():
         if not isinstance(res, str) or not NAME.fullmatch(res):
             raise ValueError('Resolution names must be safe case-name components')
-        mapping(settings, 'resolutions.' + res, 'grid size inputs resources walltime atm_ncpl')
+        mapping(settings, 'resolutions.' + res, 'grid size inputs resources walltime atm_ncpl build_directory')
+        if 'build_directory' in settings:
+            settings['build_directory'] = path(settings['build_directory'], base)
+            if res in control['existing_builds']:
+                raise ValueError(f'{res}: use build_directory OR control.existing_builds, not both')
         integer(settings.setdefault('size', DEFAULT_SIZES.get(res)), res + '.size')
         settings['grid'] = text(settings.get('grid', f'{res}pg2_{res}pg2'), res + '.grid')
         defaults = mapping(profile_res.get(res, {}), 'profile.resolutions.' + res, 'pe_layout walltime')

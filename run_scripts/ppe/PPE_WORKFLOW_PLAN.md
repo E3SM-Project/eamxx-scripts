@@ -73,6 +73,7 @@ resolutions:
   ne32:
     grid: ne32pg2_ne32pg2
     size: 1024
+    # build_directory: /path/to/prebuilt/build # explicitly choose an existing e3sm.exe
     inputs:
       initial_conditions: /path/to/ne32_initial_conditions.nc
       spc_remap: /path/to/ne32_spc_remap.nc
@@ -197,7 +198,7 @@ The existing lambda-low/lambda-high swap can alter marginal LHS properties after
 
 Use stable names such as `<experiment>.<resolution>.control` and `<experiment>.<resolution>.mNNN`, independent of machine and checkout labels. Store scripts/build/run/archive under each case root, with logs under `<work_root>/<resolution>/`.
 
-Record the resolved configuration, registry/effective ranges, design digest, actual source commit, compiler, grid, vertical grid, build options, and prepared case paths. Prefer CIME build/case metadata and a build manifest over the current executable-path substring check. Refuse incompatible executable reuse. External builds without a new manifest need a documented compatibility check against their source CIME case metadata.
+Record the resolved configuration, registry/effective ranges, design digest, actual source commit, compiler, grid, vertical grid, build options, and prepared case paths. Automatic reuse and `control.existing_builds` require matching build/source provenance. A per-resolution `build_directory` explicitly selects an ordinary prebuilt executable and overrides control building for that resolution. It asserts compatibility with the source/scientific configuration, allows sharing a compatible executable across resolutions, and requires no PPE metadata. Record its checksum in the preparation signature to detect changes on resume; check any available machine/compiler/vertical-grid/debug metadata and manifest checksum. Never modify the supplied build directory.
 
 Resume skips verified completed stages and members. Changed preparation configuration must not silently reuse old cases. Failed/partial case recovery is explicit; never automatically delete existing case directories. Persist submission intent and accepted job IDs; ambiguous interrupted submission requires reconciliation to prevent duplicates. State records only track submissions made by this workflow and do not replace scheduler checks for jobs submitted elsewhere.
 

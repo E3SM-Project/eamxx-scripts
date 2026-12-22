@@ -46,6 +46,7 @@ simulation:
 resolutions:
   ne32:
     size: 1024
+    # build_directory: /path/to/prebuilt/build # contains e3sm.exe; skips case.build
     inputs:
       initial_conditions: ${E3SM_INPUTDATA}/atm/scream/HICCUP/HICCUP.atm_era5.2019-08-01.ne32np4.L128v4.20261006.nc
       spc_remap: ${E3SM_INPUTDATA}/atm/scream/maps/map_ne30pg2_to_ne32pg2_traave.20251124.nc

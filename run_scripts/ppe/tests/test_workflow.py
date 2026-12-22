@@ -14,7 +14,7 @@ from ppe_workflow import cases, submission
 from ppe_workflow.config import load
 from ppe_workflow.design import generate, nested_ranks, validate_payload
 from ppe_workflow.machines import install_launcher
-from ppe_workflow.state import read_json
+from ppe_workflow.state import file_digest, read_json, write_json
 
 
 def control_file(tmp_path, *, machine='pm-gpu', full=False):
@@ -346,9 +346,14 @@ def test_unresolved_variables(tmp_path, monkeypatch):
         load(write_config(tmp_path, cfg))
 
 
-def test_cli_with_executable_cime_stubs(tmp_path):
+@pytest.mark.parametrize('use_prebuilt', [False, True])
+def test_cli_with_executable_cime_stubs(tmp_path, use_prebuilt):
     """Exercise the real CLI, source inspection, subprocesses and setup-only path."""
     cfg = control_file(tmp_path, full=True)
+    if use_prebuilt:
+        cfg['resolutions']['ne32']['build_directory'] = str(prebuilt_directory(tmp_path))
+        cfg['control']['enabled'] = False
+        cfg['submission']['control'] = False
     code = tmp_path / 'code'
     stub = '''#!/usr/bin/env python3
 import json, os, sys
@@ -395,5 +400,108 @@ elif action == 'case.submit':
     summary = json.loads(result.stdout[result.stdout.index('{'):])
     assert summary['success'] and len(summary['members']['ne32']) == 4
     assert all(record['status'] == 'prepared' for record in summary['submissions'].values())
-    assert (tmp_path / 'cases/ne32/test.ne32.control/build/PPE_BUILD.json').is_file()
+    if use_prebuilt:
+        assert not (tmp_path / 'cases/ne32/test.ne32.control').exists()
+        values = read_json(tmp_path / 'cases/ne32/test.ne32.m000/case_scripts/values.json')
+        assert values['EXEROOT'] == cfg['resolutions']['ne32']['build_directory']
+        assert not (Path(values['EXEROOT']) / 'PPE_BUILD.json').exists()
+    else:
+        assert (tmp_path / 'cases/ne32/test.ne32.control/build/PPE_BUILD.json').is_file()
     assert (tmp_path / 'cases/ne32/test.ne32.m000/case_scripts/run_script_provenance/ppe_workflow/cases.py').is_file()
+
+
+def prebuilt_directory(tmp_path):
+    build = tmp_path / 'prebuilt with spaces'
+    build.mkdir()
+    executable = build / 'e3sm.exe'
+    executable.write_text('prebuilt executable')
+    executable.chmod(0o755)
+    return build
+
+
+@pytest.mark.parametrize('prepare_control', [False, True])
+def test_explicit_build_directory_skips_building(tmp_path, fake_cime, prepare_control):
+    cfg = control_file(tmp_path, full=True)
+    build = prebuilt_directory(tmp_path)
+    cfg['resolutions']['ne32']['build_directory'] = './prebuilt with spaces'
+    cfg['control']['enabled'] = prepare_control
+    cfg['submission']['control'] = prepare_control
+    path = write_config(tmp_path, cfg)
+    assert run_ppe(path, dry_run=True)['success']
+    assert not (tmp_path / 'work').exists()
+    result = run_ppe(path)
+    assert result['success']
+    assert len(result['members']['ne32']) == 4
+    assert not any(argv[0] == './case.build' for argv, _ in fake_cime[0])
+    exerooots = [argv[1] for argv, _ in fake_cime[0]
+                if argv[0] == './xmlchange' and argv[1].startswith('EXEROOT=')]
+    assert exerooots == [f'EXEROOT={build}'] * (5 if prepare_control else 4)
+    assert not (build / 'PPE_BUILD.json').exists() # preserve the supplied build
+    assert (tmp_path / 'cases/ne32/test.ne32.control').exists() == prepare_control
+    before = len(fake_cime[0])
+    assert run_ppe(path)['success']
+    assert len(fake_cime[0]) == before
+    (build / 'e3sm.exe').write_text('replaced executable')
+    with pytest.raises(ValueError, match='configuration changed'):
+        run_ppe(path)
+
+
+@pytest.mark.parametrize('problem', ['missing', 'not_executable', 'directory'])
+def test_invalid_explicit_build_rejected_before_creation(tmp_path, fake_cime, problem):
+    cfg = control_file(tmp_path, full=True)
+    build = tmp_path / 'prebuilt'
+    build.mkdir()
+    if problem == 'not_executable':
+        (build / 'e3sm.exe').write_text('not executable')
+        (build / 'e3sm.exe').chmod(0o644)
+    elif problem == 'directory':
+        (build / 'e3sm.exe').mkdir()
+    cfg['resolutions']['ne32']['build_directory'] = str(build)
+    with pytest.raises(ValueError, match='executable e3sm.exe'):
+        run_ppe(write_config(tmp_path, cfg))
+    assert not (tmp_path / 'work').exists()
+    assert not (tmp_path / 'cases').exists()
+    assert not fake_cime[0]
+
+
+def test_explicit_build_conflicts_with_existing_builds(tmp_path):
+    cfg = control_file(tmp_path)
+    cfg['resolutions']['ne32']['build_directory'] = './prebuilt'
+    cfg['control']['existing_builds'] = {'ne32': './another_build'}
+    with pytest.raises(ValueError, match='not both'):
+        load(write_config(tmp_path, cfg))
+
+
+def test_explicit_build_reused_across_resolutions(tmp_path, fake_cime):
+    cfg = control_file(tmp_path, full=True)
+    build = prebuilt_directory(tmp_path)
+    cfg['control']['enabled'] = False
+    cfg['submission']['control'] = False
+    cfg['resolutions']['ne32']['build_directory'] = str(build)
+    cfg['resolutions']['ne128'] = {
+        'size': 2, 'build_directory': str(build),
+        'resources': {'pe_layout': '4x1'}, 'inputs': copy.deepcopy(cfg['resolutions']['ne32']['inputs'])}
+    path = write_config(tmp_path, cfg)
+    config = load(path)
+    write_json(build / 'PPE_BUILD.json', {
+        'signature': cases.build_signature(config, 'ne32', fake_cime[2]),
+        'executable_digest': file_digest(build / 'e3sm.exe')})
+    result = run_ppe(path)
+    assert result['success']
+    assert len(result['members']['ne32']) == 4 and len(result['members']['ne128']) == 2
+    assert not any(argv[0] == './case.build' for argv, _ in fake_cime[0])
+    manifest = read_json(build / 'PPE_BUILD.json')
+    assert manifest['signature']['grid'] == 'ne32pg2_ne32pg2' # no manifest rewriting
+    manifest['signature']['compiler'] = 'incompatible'
+    write_json(build / 'PPE_BUILD.json', manifest)
+    with pytest.raises(ValueError, match='prebuilt compiler'):
+        run_ppe(path)
+
+
+def test_automatic_existing_build_validation_remains_strict(tmp_path, fake_cime):
+    cfg = control_file(tmp_path, full=True)
+    build = prebuilt_directory(tmp_path)
+    cfg['control']['enabled'] = False
+    cfg['control']['existing_builds'] = {'ne32': str(build)}
+    with pytest.raises(ValueError, match='no compatible PPE_BUILD.json'):
+        run_ppe(write_config(tmp_path, cfg))

@@ -75,7 +75,25 @@ execution: {existing_cases: resume}
 
 `submission.enabled: false` skips submission-script generation entirely. `enabled: true, submit: false` prepares scripts in `<work_root>/<resolution>/qsubmit/`. Setting `submit: true` submits those jobs and records their IDs, then returns immediately. **The runner never monitors jobs.** Individual jobs use CIME's `case.submit`. Bundles use `sbatch`/`qsub` and run `case.submit --no-batch` within each allocation. Bundle walltime must cover all waves, including CIME overhead; it is the allocation limit, not a per-wave limit. `submission.per_resolution` can override queue, walltime, bundle settings, and mail for each resolution.
 
-To reuse a build, use `control.build: false` and `control.existing_builds: {ne32: /path/to/build, ...}`. Builds created here carry `PPE_BUILD.json`, which verifies source, compiler, compset, grid, vertical grid, resources, environment, build settings, and executable content. An older external build requires verifiable source provenance in its sibling `case_scripts/PPE_SOURCE.json` and matching CIME metadata; otherwise build a new control. Paths containing a resolution name alone do not establish compatibility.
+To select an ordinary prebuilt E3SM executable directly, set `build_directory` for each resolution:
+
+```yaml
+resolutions:
+  ne128:
+    size: 256
+    build_directory: /path/to/e3sm/build # contains an executable e3sm.exe
+    # Keep your grid, inputs and resource settings here.
+control:
+  enabled: false                       # prepare members without creating a control
+submission:
+  control: false                       # exclude the control job
+```
+
+Members use this directory as CIME's `EXEROOT`. The directory can be shared across resolutions when its executable supports those resolutions. Selecting `build_directory` explicitly asserts that the executable is compatible with your source/scientific configuration; ordinary CIME builds do not need PPE metadata. The workflow checks that `e3sm.exe` exists and is executable, records its checksum, and detects replacement on resume. When a `PPE_BUILD.json` manifest is available, its checksum and machine/compiler/vertical-grid/debug settings are also checked. The supplied directory is not modified.
+
+`build_directory` takes precedence over control building for that resolution, including when `control.build: true`. With `control.enabled: true`, a control case is still prepared using the prebuilt executable, without calling `case.build`. Paths may be absolute, relative to the YAML file, or use environment variables. Specify either `build_directory` or `control.existing_builds` for a given resolution, not both.
+
+The existing `control.build: false` and `control.existing_builds: {ne32: /path/to/build, ...}` settings retain their stricter provenance validation. Builds created here carry `PPE_BUILD.json`, which verifies source, compiler, compset, grid, vertical grid, resources, environment, build settings, and executable content. An older external build selected through `existing_builds` requires verifiable source provenance in its sibling `case_scripts/PPE_SOURCE.json` and matching CIME metadata. Use `build_directory` when explicitly choosing an ordinary prebuilt executable instead.
 
 Submission-only runs disable `design`, `control`, and `members`, keep the original scientific configuration, and enable `submission`. They consume prepared cases and designs from the recorded paths. A change to scientific/build configuration requires a new case root. The workflow does not automatically delete existing cases.
 
