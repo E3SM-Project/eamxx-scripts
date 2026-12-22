@@ -113,7 +113,8 @@ def run_ppe(config_path, *, dry_run=False):
                     result['controls'][res] = {'status': 'failed', 'error': str(error)}
                     result['success'] = ready = False
             if cfg['members']['enabled'] and ready:
-                print(f'{res}: preparing members ({cfg["members"]["workers"]} workers)', flush=True)
+                count = len(cfg['resolutions'][res]['member_ids'])
+                print(f'{res}: preparing {count} members ({cfg["members"]["workers"]} workers)', flush=True)
                 result['members'][res] = members.prepare_members(config, res, source, designs[res])
                 if any(r['status'] == 'failed' for r in result['members'][res].values()):
                     result['success'] = ready = False

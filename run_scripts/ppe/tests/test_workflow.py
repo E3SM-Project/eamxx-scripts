@@ -190,7 +190,7 @@ def test_full_setup_resume_then_submission_only(tmp_path, fake_cime, monkeypatch
     assert run_ppe(path)['success'] and len(scheduler_calls) == 3
 
 
-def test_failed_member_blocks_bundles_and_resume(tmp_path, fake_cime):
+def test_failed_member_blocks_bundles_and_resume(tmp_path, fake_cime, capsys):
     cfg = control_file(tmp_path, full=True)
     fake_cime[1].add('test.ne32.m001')
     path = write_config(tmp_path, cfg)
@@ -199,8 +199,15 @@ def test_failed_member_blocks_bundles_and_resume(tmp_path, fake_cime):
     assert result['members']['ne32']['m001']['status'] == 'failed'
     assert result['members']['ne32']['m003']['status'] == 'complete'
     assert result['submissions'] == {}
+    output = capsys.readouterr().out
+    assert 'preparing 4 members (2 workers)' in output
+    assert 'finished 4/4 members (3 succeeded, 1 failed)' in output
+    assert 'm001 failed' in output
     fake_cime[1].clear()
     assert run_ppe(path)['success']
+    output = capsys.readouterr().out
+    assert 'finished 4/4 members (4 succeeded, 0 failed)' in output
+    assert 'm003 reused' in output
 
 
 def test_preflight_errors_do_not_create_cases(tmp_path, fake_cime):
